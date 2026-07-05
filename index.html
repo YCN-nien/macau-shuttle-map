@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>澳門免費穿梭巴士離線互動地圖</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        * { box-sizing: border-box; }
+        body { margin: 0; padding: 0; font-family: 'PingFang HK', 'Helvetica Neue', Arial, sans-serif; }
+        #map { height: 100vh; width: 100vw; }
+        .sidebar {
+            position: absolute; top: 15px; left: 15px; z-index: 1000;
+            background: rgba(255, 255, 255, 0.95); padding: 20px;
+            border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+            width: 320px; max-height: 90vh; overflow-y: auto;
+        }
+        h2 { margin-top: 0; color: #1A5276; font-size: 18px; border-bottom: 2px solid #1A5276; padding-bottom: 8px; }
+        .filter-group { margin-bottom: 15px; }
+        label { font-weight: bold; font-size: 13px; display: block; margin-bottom: 5px; color: #34495E; }
+        select { width: 100%; padding: 8px; border-radius: 6px; border: 1px solid #BDC3C7; font-size: 14px; }
+        .item-list { list-style: none; padding: 0; margin: 0; font-size: 13px; }
+        .item-list li { padding: 8px; border-bottom: 1px solid #ECF0F1; cursor: pointer; }
+        .item-list li:hover { background: #EBF5FB; }
+        .legend-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 8px; }
+    </style>
+</head>
+<body>
+    <div class="sidebar">
+        <h2>🇲🇴 發財車互動地圖</h2>
+        <div class="filter-group">
+            <label for="group-filter">依酒店集團篩選：</label>
+            <select id="group-filter" onchange="filterMarkers()">
+                <option value="all">顯示所有站點</option>
+                <option value="金沙中國">金沙中國 (藍)</option>
+                <option value="銀河娛樂">銀河娛樂 (金)</option>
+                <option value="永利渡假村">永利渡假村 (紅)</option>
+                <option value="澳娛綜合">澳娛綜合 (綠)</option>
+                <option value="新濠博亞">新濠博亞 (藍灰)</option>
+                <option value="美高梅金殿">美高梅金殿 (橘)</option>
+                <option value="交通樞紐">交通樞紐 (灰)</option>
+            </select>
+        </div>
+        <label>熱門景點導航反查：</label>
+        <ul class="item-list" id="attraction-list"></ul>
+    </div>
+    <div id="map"></div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        const map = L.map('map').setView([22.165, 113.560], 13);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19,
+            attribution: '© OpenStreetMap contributors'
+        }).addTo(map);
+
+        const hData = [{"id": "hub_border_gate", "name": "關閘 (Border Gate)", "type": "hub", "group": "交通樞紐", "color": "#7F8C8D", "lat": 22.2166, "lng": 113.5496, "gmaps": "https://maps.google.com/?q=22.2166,113.5496"}, {"id": "hub_qingmao", "name": "青茂口岸 (Qingmao Port)", "type": "hub", "group": "交通樞紐", "color": "#7F8C8D", "lat": 22.2111, "lng": 113.5431, "gmaps": "https://maps.google.com/?q=22.2111,113.5431"}, {"id": "hub_hzmb", "name": "港珠澳大橋澳門口岸 (HZMB Macau Port)", "type": "hub", "group": "交通樞紐", "color": "#7F8C8D", "lat": 22.2085, "lng": 113.5794, "gmaps": "https://maps.google.com/?q=22.2085,113.5794"}, {"id": "hub_hengqin", "name": "橫琴口岸澳門口岸區 (Hengqin Port)", "type": "hub", "group": "交通樞紐", "color": "#7F8C8D", "lat": 22.1408, "lng": 113.5458, "gmaps": "https://maps.google.com/?q=22.1408,113.5458"}, {"id": "hub_airport", "name": "澳門國際機場 (Macau International Airport)", "type": "hub", "group": "交通樞紐", "color": "#7F8C8D", "lat": 22.1492, "lng": 113.5919, "gmaps": "https://maps.google.com/?q=22.1492,113.5919"}, {"id": "hub_outer_harbour", "name": "外港客運碼頭 (Outer Harbour Ferry)", "type": "hub", "group": "交通樞紐", "color": "#7F8C8D", "lat": 22.1977, "lng": 113.5594, "gmaps": "https://maps.google.com/?q=22.1977,113.5594"}, {"id": "hub_taipa_ferry", "name": "氹仔客運碼頭 (Taipa Ferry Terminal)", "type": "hub", "group": "交通樞紐", "color": "#7F8C8D", "lat": 22.1582, "lng": 113.5768, "gmaps": "https://maps.google.com/?q=22.1582,113.5768"}, {"id": "sands_macau", "name": "澳門金沙 (Sands Macao)", "type": "hotel", "group": "金沙中國", "color": "#003366", "lat": 22.1923, "lng": 113.5562, "gmaps": "https://maps.google.com/?q=22.1923,113.5562"}, {"id": "sands_venetian", "name": "澳門威尼斯人 (The Venetian Macao)", "type": "hotel", "group": "金沙中國", "color": "#003366", "lat": 22.1472, "lng": 113.5606, "gmaps": "https://maps.google.com/?q=22.1472,113.5606"}, {"id": "sands_parisian", "name": "澳門巴黎人 (The Parisian Macao)", "type": "hotel", "group": "金沙中國", "color": "#003366", "lat": 22.1415, "lng": 113.5612, "gmaps": "https://maps.google.com/?q=22.1415,113.5612"}, {"id": "sands_londoner", "name": "澳門倫敦人 (The Londoner Macao)", "type": "hotel", "group": "金沙中國", "color": "#003366", "lat": 22.1442, "lng": 113.5661, "gmaps": "https://maps.google.com/?q=22.1442,113.5661"}, {"id": "sands_four_seasons", "name": "澳門四季酒店 (Four Seasons Hotel Macao)", "type": "hotel", "group": "金沙中國", "color": "#003366", "lat": 22.1458, "lng": 113.5619, "gmaps": "https://maps.google.com/?q=22.1458,113.5619"}, {"id": "galaxy_macau", "name": "澳門銀河 (Galaxy Macau)", "type": "hotel", "group": "銀河娛樂", "color": "#D4AF37", "lat": 22.1495, "lng": 113.5532, "gmaps": "https://maps.google.com/?q=22.1495,113.5532"}, {"id": "galaxy_broadway", "name": "澳門百老匯 (Broadway Macau)", "type": "hotel", "group": "銀河娛樂", "color": "#D4AF37", "lat": 22.1479, "lng": 113.5488, "gmaps": "https://maps.google.com/?q=22.1479,113.5488"}, {"id": "galaxy_starworld", "name": "星際酒店 (StarWorld Hotel)", "type": "hotel", "group": "銀河娛樂", "color": "#D4AF37", "lat": 22.1895, "lng": 113.5492, "gmaps": "https://maps.google.com/?q=22.1895,113.5492"}, {"id": "wynn_macau", "name": "永利澳門 (Wynn Macau)", "type": "hotel", "group": "永利渡假村", "color": "#B22222", "lat": 22.1878, "lng": 113.5467, "gmaps": "https://maps.google.com/?q=22.1878,113.5467"}, {"id": "wynn_palace", "name": "永利皇宮 (Wynn Palace)", "type": "hotel", "group": "永利渡假村", "color": "#B22222", "lat": 22.1462, "lng": 113.5678, "gmaps": "https://maps.google.com/?q=22.1462,113.5678"}, {"id": "sjm_grand_lisboa", "name": "新葡京酒店 (Grand Lisboa)", "type": "hotel", "group": "澳娛綜合", "color": "#006400", "lat": 22.1898, "lng": 113.5439, "gmaps": "https://maps.google.com/?q=22.1898,113.5439"}, {"id": "sjm_lisboa", "name": "葡京酒店 (Hotel Lisboa)", "type": "hotel", "group": "澳娛綜合", "color": "#006400", "lat": 22.1889, "lng": 113.5445, "gmaps": "https://maps.google.com/?q=22.1889,113.5445"}, {"id": "sjm_grand_lisboa_palace", "name": "澳門上葡京 (Grand Lisboa Palace)", "type": "hotel", "group": "澳娛綜合", "color": "#006400", "lat": 22.1425, "lng": 113.5719, "gmaps": "https://maps.google.com/?q=22.1425,113.5719"}, {"id": "sjm_oceanus", "name": "回力海立方 (Jai Alai Oceanus)", "type": "hotel", "group": "澳娛綜合", "color": "#006400", "lat": 22.1974, "lng": 113.5569, "gmaps": "https://maps.google.com/?q=22.1974,113.5569"}, {"id": "melco_cod", "name": "新濠天地 (City of Dreams)", "type": "hotel", "group": "新濠博亞", "color": "#4A6572", "lat": 22.1491, "lng": 113.5652, "gmaps": "https://maps.google.com/?q=22.1491,113.5652"}, {"id": "melco_studio_city", "name": "新濠影滙 (Studio City)", "type": "hotel", "group": "新濠博亞", "color": "#4A6572", "lat": 22.1382, "lng": 113.5621, "gmaps": "https://maps.google.com/?q=22.1382,113.5621"}, {"id": "mgm_macau", "name": "澳門美高梅 (MGM Macau)", "type": "hotel", "group": "美高梅金殿", "color": "#FF8C00", "lat": 22.1856, "lng": 113.5481, "gmaps": "https://maps.google.com/?q=22.1856,113.5481"}, {"id": "mgm_cotai", "name": "美獅美高梅 (MGM Cotai)", "type": "hotel", "group": "美高梅金殿", "color": "#FF8C00", "lat": 22.1451, "lng": 113.5669, "gmaps": "https://maps.google.com/?q=22.1451,113.5669"}, {"id": "legend_palace", "name": "勵宮酒店 (Legend Palace)", "type": "hotel", "group": "漁人碼頭/其他", "color": "#8E44AD", "lat": 22.1951, "lng": 113.5589, "gmaps": "https://maps.google.com/?q=22.1951,113.5589"}, {"id": "harbourview", "name": "勵景酒店 (Harbourview Hotel)", "type": "hotel", "group": "漁人碼頭/其他", "color": "#8E44AD", "lat": 22.1934, "lng": 113.5581, "gmaps": "https://maps.google.com/?q=22.1934,113.5581"}, {"id": "artyzen", "name": "澳門雅辰酒店 (Artyzen Grand Lapa)", "type": "hotel", "group": "漁人碼頭/其他", "color": "#8E44AD", "lat": 22.1915, "lng": 113.5528, "gmaps": "https://maps.google.com/?q=22.1915,113.5528"}];
+        const aData = [{"id": "attr_st_paul", "name": "大三巴牌坊", "lat": 22.1976, "lng": 113.541, "desc": "澳門最著名世界遺產地標", "closest_station_id": "sjm_grand_lisboa", "closest_station_name": "新葡京酒店 (Grand Lisboa)", "closest_station_group": "澳娛綜合", "distance_km": 0.917, "walking_time_mins": 11}, {"id": "attr_senado", "name": "議事亭前地", "lat": 22.1936, "lng": 113.5398, "desc": "市中心歷史街區廣場", "closest_station_id": "sjm_grand_lisboa", "closest_station_name": "新葡京酒店 (Grand Lisboa)", "closest_station_group": "澳娛綜合", "distance_km": 0.597, "walking_time_mins": 7}, {"id": "attr_cunha", "name": "官也街", "lat": 22.1508, "lng": 113.5574, "desc": "氹仔著名美食手信街", "closest_station_id": "galaxy_macau", "closest_station_name": "澳門銀河 (Galaxy Macau)", "closest_station_group": "銀河娛樂", "distance_km": 0.456, "walking_time_mins": 6}, {"id": "attr_dancing_water", "name": "水舞間 (新濠天地)", "lat": 22.1491, "lng": 113.5652, "desc": "大型水上匯演劇院", "closest_station_id": "melco_cod", "closest_station_name": "新濠天地 (City of Dreams)", "closest_station_group": "新濠博亞", "distance_km": 0.0, "walking_time_mins": 1}, {"id": "attr_skycab", "name": "永利皇宮纜車", "lat": 22.1465, "lng": 113.5668, "desc": "免費觀光環湖空中纜車", "closest_station_id": "wynn_palace", "closest_station_name": "永利皇宮 (Wynn Palace)", "closest_station_group": "永利渡假村", "distance_km": 0.108, "walking_time_mins": 1}, {"id": "attr_taipa_houses", "name": "龍環葡韻", "lat": 22.1539, "lng": 113.5597, "desc": "葡式住宅博物館與生態濕地", "closest_station_id": "sands_venetian", "closest_station_name": "澳門威尼斯人 (The Venetian Macao)", "closest_station_group": "金沙中國", "distance_km": 0.751, "walking_time_mins": 9}, {"id": "attr_macau_tower", "name": "澳門旅遊塔", "lat": 22.1798, "lng": 113.5367, "desc": "觀光、蹦極與旋轉餐廳", "closest_station_id": "sjm_lisboa", "closest_station_name": "葡京酒店 (Hotel Lisboa)", "closest_station_group": "澳娛綜合", "distance_km": 1.292, "walking_time_mins": 16}, {"id": "attr_lisboa_zone", "name": "葡京娛樂區", "lat": 22.1892, "lng": 113.5442, "desc": "半島傳統核心娛樂博彩商圈", "closest_station_id": "sjm_lisboa", "closest_station_name": "葡京酒店 (Hotel Lisboa)", "closest_station_group": "澳娛綜合", "distance_km": 0.045, "walking_time_mins": 1}];
+        const markers = [];
+
+        function renderElements() {
+            hData.forEach(h => {
+                const marker = L.circleMarker([h.lat, h.lng], {
+                    radius: h.type === 'hub' ? 9 : 7,
+                    fillColor: h.color,
+                    color: '#fff',
+                    weight: 2,
+                    fillOpacity: 0.9
+                });
+                marker.bindPopup(`<b>${h.name}</b><br>集團: ${h.group}<br><a href="${h.gmaps}" target="_blank">Google 地圖開啟</a>`);
+                marker.hGroup = h.group;
+                marker.addTo(map);
+                markers.push(marker);
+            });
+
+            const attrList = document.getElementById('attraction-list');
+            aData.forEach(a => {
+                const marker = L.marker([a.lat, a.lng]).addTo(map);
+                marker.bindPopup(`<b>🏰 ${a.name}</b><br>${a.desc}<br><hr><b>最佳發財車方案：</b><br>於 <b>${a.closest_station_name}</b> 下車<br>步行距離: ${a.distance_km} km<br>步行時間:約 ${a.walking_time_mins} 分鐘`);
+                
+                const li = document.createElement('li');
+                li.innerHTML = `📌 <b>${a.name}</b> <br><small>配對站點: ${a.closest_station_name} (${a.walking_time_mins}分)</small>`;
+                li.onclick = () => {
+                    map.setView([a.lat, a.lng], 15);
+                    marker.openPopup();
+                };
+                attrList.appendChild(li);
+            });
+        }
+
+        function filterMarkers() {
+            const val = document.getElementById('group-filter').value;
+            markers.forEach(m => {
+                if (val === 'all' || m.hGroup === val) {
+                    map.addLayer(m);
+                } else {
+                    map.removeLayer(m);
+                }
+            });
+        }
+
+        renderElements();
+    </script>
+</body>
+</html>
